@@ -1,17 +1,81 @@
-#[repr(i8)]
+use crate::piece_type::PieceType;
+use crate::side::Side;
+
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Piece {
-    BlackKing = -6,
-    BlackQueen = -5,
-    BlackRook = -4,
-    BlackBishop = -3,
-    BlackKnight = -2,
-    BlackPawn = -1,
-    Empty = 0,
-    WhitePawn = 1,
-    WhiteKnight = 2,
-    WhiteBishop = 3,
-    WhiteRook = 4,
-    WhiteQueen = 5,
-    WhiteKing = 6,    
+    WhitePawn   = 0,
+    WhiteKnight = 1,
+    WhiteBishop = 2,
+    WhiteRook   = 3,
+    WhiteQueen  = 4,
+    WhiteKing   = 5,
+
+    BlackPawn   = 6,
+    BlackKnight = 7,
+    BlackBishop = 8,
+    BlackRook   = 9,
+    BlackQueen  = 10,
+    BlackKing   = 11,
+}
+
+impl Piece {
+    pub const fn side(self) -> Side {
+        if (self as u8) < 6 {
+            Side::White
+        } else {
+            Side::Black
+        }
+    }
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    pub const fn new(side: Side, piece_type: PieceType) -> Self {
+        const PIECES: [[Piece; 6]; 2] = [
+            [
+                Piece::WhitePawn,
+                Piece::WhiteKnight,
+                Piece::WhiteBishop,
+                Piece::WhiteRook,
+                Piece::WhiteQueen,
+                Piece::WhiteKing,
+            ],
+            [
+                Piece::BlackPawn,
+                Piece::BlackKnight,
+                Piece::BlackBishop,
+                Piece::BlackRook,
+                Piece::BlackQueen,
+                Piece::BlackKing,
+            ],
+        ];
+
+        PIECES[side as usize][piece_type as usize]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_pieces_have_the_expected_side_and_index() {
+        for (side, offset) in [(Side::White, 0), (Side::Black, 6)] {
+            for code in 0..6 {
+                let piece = Piece::new(side, PieceType::try_from(code).unwrap());
+                assert_eq!(piece.side(), side);
+                assert_eq!(piece.index(), offset + code as usize);
+            }
+        }
+    }
+
+    #[test]
+    fn piece_can_be_inspected_at_compile_time() {
+        const KING: Piece = Piece::new(Side::Black, PieceType::King);
+        const DETAILS: (Side, usize) = (KING.side(), KING.index());
+        assert_eq!(KING, Piece::BlackKing);
+        assert_eq!(DETAILS, (Side::Black, 11));
+    }
 }

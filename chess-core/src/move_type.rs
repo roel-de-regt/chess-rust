@@ -20,27 +20,33 @@ pub enum MoveType {
     CapturePromoteQueen  = 0b1111,
 }
 
+impl MoveType {
+    pub(crate) const fn from_code(value: u8) -> Option<Self> {
+        match value {
+            0  => Some(Self::Quiet),
+            1  => Some(Self::DoublePush),
+            2  => Some(Self::KingSideCastling),
+            3  => Some(Self::QueenSideCastling),
+            4  => Some(Self::Capture),
+            5  => Some(Self::EnPassant),
+            8  => Some(Self::PromoteKnight),
+            9  => Some(Self::PromoteBishop),
+            10 => Some(Self::PromoteRook),
+            11 => Some(Self::PromoteQueen),
+            12 => Some(Self::CapturePromoteKnight),
+            13 => Some(Self::CapturePromoteBishop),
+            14 => Some(Self::CapturePromoteRook),
+            15 => Some(Self::CapturePromoteQueen),
+            _  => None,
+        }
+    }
+}
+
 impl TryFrom<u8> for MoveType {
     type Error = u8;
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
-        match value {
-            0  => Ok(Self::Quiet),
-            1  => Ok(Self::DoublePush),
-            2  => Ok(Self::KingSideCastling),
-            3  => Ok(Self::QueenSideCastling),
-            4  => Ok(Self::Capture),
-            5  => Ok(Self::EnPassant),
-            8  => Ok(Self::PromoteKnight),
-            9  => Ok(Self::PromoteBishop),
-            10 => Ok(Self::PromoteRook),
-            11 => Ok(Self::PromoteQueen),
-            12 => Ok(Self::CapturePromoteKnight),
-            13 => Ok(Self::CapturePromoteBishop),
-            14 => Ok(Self::CapturePromoteRook),
-            15 => Ok(Self::CapturePromoteQueen),
-            _  => Err(value),
-        }
+        Self::from_code(value).ok_or(value)
     }
 }
 

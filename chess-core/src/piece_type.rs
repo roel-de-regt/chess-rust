@@ -1,28 +1,32 @@
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceType {
-    None = 0,
-    Pawn = 1,
-    Knight = 2,
-    Bishop = 3,
-    Rook = 4,
-    Queen = 5,
-    King = 6,
+    Pawn = 0,
+    Knight = 1,
+    Bishop = 2,
+    Rook = 3,
+    Queen = 4,
+    King = 5,
+}
+
+impl PieceType {
+    pub(crate) const fn from_code(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(PieceType::Pawn),
+            1 => Some(PieceType::Knight),
+            2 => Some(PieceType::Bishop),
+            3 => Some(PieceType::Rook),
+            4 => Some(PieceType::Queen),
+            5 => Some(PieceType::King),
+            _ => None
+        }
+    }
 }
 
 impl TryFrom<u8> for PieceType {
     type Error = ();
     fn try_from(value: u8) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(PieceType::None),
-            1 => Ok(PieceType::Pawn),
-            2 => Ok(PieceType::Knight),
-            3 => Ok(PieceType::Bishop),
-            4 => Ok(PieceType::Rook),
-            5 => Ok(PieceType::Queen),
-            6 => Ok(PieceType::King),
-            _ => Err(())
-        }
+        Self::from_code(value).ok_or(())
     }
 }
 
@@ -33,7 +37,6 @@ mod tests {
     #[test]
     fn round_trip_all_piece_types() {
         let pieces = [
-            PieceType::None,
             PieceType::Pawn,
             PieceType::Knight,
             PieceType::Bishop,
@@ -50,7 +53,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_piece_codes() {
-        for code in 7..=u8::MAX {
+        for code in 6..=u8::MAX {
             assert_eq!(PieceType::try_from(code), Err(()));
         }
     }

@@ -4,25 +4,25 @@ use std::fmt;
 pub struct Square(u8);
 
 impl Square {
-    pub fn new(index: u8) -> Self {
+    pub const fn new(index: u8) -> Self {
         assert!(index < 64);
         Self(index)
     }
 
-    pub fn from_coordinates(file: u8, rank: u8) -> Self {
+    pub const fn from_coordinates(file: u8, rank: u8) -> Self {
         assert!(file <= 7 && rank <= 7);
         Self((rank << 3) | file)
     }
 
-    pub fn from_mask(mask: u64) -> Self {
+    pub const fn from_mask(mask: u64) -> Self {
         assert!(mask.is_power_of_two());
         Self(mask.trailing_zeros() as u8)
     }
 
-    pub fn index(self) -> u8 { self.0 }
-    pub fn file(self) -> u8 { self.0 & 7 }
-    pub fn rank(self) -> u8 { self.0 >> 3 }
-    pub fn mask(self) -> u64 { 1u64 << self.0 }
+    pub const fn index(self) -> u8 { self.0 }
+    pub const fn file(self) -> u8 { self.0 & 7 }
+    pub const fn rank(self) -> u8 { self.0 >> 3 }
+    pub const fn mask(self) -> u64 { 1u64 << self.0 }
 }
 
 impl fmt::Display for Square {
