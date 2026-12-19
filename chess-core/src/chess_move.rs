@@ -1,5 +1,6 @@
 use crate::square::Square;
 use crate::move_type::MoveType;
+use crate::piece_type::PieceType;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ChessMove(u32);
@@ -38,6 +39,39 @@ impl ChessMove {
         MoveType::try_from(
             ((self.0 & Self::TYPE_MASK) >> 12) as u8
         ).expect("Invalid move type")
+    }
+
+    const SCORE_SHIFT: u32 = 22;
+    const SCORE_MASK: u32 = 0x3FF;
+
+    pub fn score(self) -> u16 {
+        (self.0 >> Self::SCORE_SHIFT) as u16
+    }
+
+    pub fn with_score(mut self, score: u16) -> Self {
+        assert!(score <= 1023);
+
+        self.0 = (self.0 & !(Self::SCORE_MASK << Self::SCORE_SHIFT))
+            | ((score as u32) << Self::SCORE_SHIFT);
+
+        self
+    }
+
+    const PIECE_TYPE_MASK: u32 = 0x7;
+    const PIECE_MOVING_SHIFT: u32 = 16;
+
+    pub fn with_piece_moving(mut self, piece_type: PieceType) -> Self {
+        self.0 = (self.0 & !(Self::PIECE_TYPE_MASK << Self::PIECE_MOVING_SHIFT))
+            | ((piece_type as u32) << Self::PIECE_MOVING_SHIFT);
+
+        self
+    }
+
+    pub fn piece_moving(self) -> PieceType {
+        let value = (self.0 >> Self::PIECE_MOVING_SHIFT)
+            & Self::PIECE_TYPE_MASK;
+
+        PieceType::try_from(value as u8).expect("Invalid piece type")
     }
 }
 
@@ -106,5 +140,63 @@ mod tests {
     #[test]
     fn chess_move_size() {
         assert_eq!(std::mem::size_of::<ChessMove>(), 4);
+    }
+
+    #[test]
+    fn score_preserves_move_identity() {
+        let original = ChessMove::new(
+            Square::new(12),
+            Square::new(20),
+            MoveType::Quiet,
+        );
+
+        let scored = original.with_score(100);
+
+        assert_eq!(original.score(), 0);
+        assert_eq!(scored.score(), 100);
+        assert_eq!(original, scored);
+        assert_eq!(original.compact(), scored.compact());
+    }
+
+    #[test]
+    fn replacing_score_preserves_moving_piece_and_move() {
+        let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Capture)
+            .with_piece_moving(PieceType::Knight)
+            .with_score(1023);
+
+        for score in 0..=1023 {
+            let updated = mv.with_score(score);
+            assert_eq!(updated.score(), score);
+            assert_eq!(updated.piece_moving(), PieceType::Knight);
+            assert_eq!(updated.compact(), mv.compact());
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_score_above_ten_bits() {
+        ChessMove::NONE.with_score(1024);
+    }
+
+    #[test]
+    fn replacing_moving_piece_preserves_score_and_move() {
+        let mv = ChessMove::new(Square::new(56), Square::new(63), MoveType::Capture);
+        assert_eq!(mv.piece_moving(), PieceType::None);
+
+        let scored = mv.with_score(1023).with_piece_moving(PieceType::Queen);
+        for code in 0..=6 {
+            let piece = PieceType::try_from(code).unwrap();
+            let updated = scored.with_piece_moving(piece);
+            assert_eq!(updated.piece_moving(), piece);
+            assert_eq!(updated.score(), 1023);
+            assert_eq!(updated, mv);
+            assert_eq!(updated.compact(), mv.compact());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Invalid piece type")]
+    fn rejects_invalid_moving_piece_encoding() {
+        ChessMove(0b111 << ChessMove::PIECE_MOVING_SHIFT).piece_moving();
     }
 }
