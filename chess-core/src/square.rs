@@ -61,6 +61,56 @@ mod tests {
     }
 
     #[test]
+    fn round_trip_all_squares() {
+        for index in 0..64 {
+            let square = Square::new(index);
+            let file = index % 8;
+            let rank = index / 8;
+            let mask = 1u64 << index;
+
+            assert_eq!(square.index(), index);
+            assert_eq!(square.file(), file);
+            assert_eq!(square.rank(), rank);
+            assert_eq!(square.mask(), mask);
+            assert_eq!(Square::from_coordinates(file, rank), square);
+            assert_eq!(Square::from_mask(mask), square);
+
+            let letter = b"abcdefgh"[file as usize] as char;
+            assert_eq!(square.to_string(), format!("{letter}{}", rank + 1));
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_out_of_bounds_index() {
+        Square::new(64);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_out_of_bounds_file() {
+        Square::from_coordinates(8, 0);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_out_of_bounds_rank() {
+        Square::from_coordinates(0, 8);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_empty_mask() {
+        Square::from_mask(0);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_mask_with_multiple_squares() {
+        Square::from_mask(0b11);
+    }
+
+    #[test]
     fn square_size() {
         assert_eq!(size_of::<Square>(), 1);
     }
