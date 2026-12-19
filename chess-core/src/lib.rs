@@ -1,3 +1,4 @@
 pub mod side;
 pub mod piece_type;
 pub mod piece;
+pub mod square;

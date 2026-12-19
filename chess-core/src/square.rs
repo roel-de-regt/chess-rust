@@ -1,0 +1,67 @@
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Square(u8);
+
+impl Square {
+    pub fn new(index: u8) -> Self {
+        assert!(index < 64);
+        Self(index)
+    }
+
+    pub fn from_coordinates(file: u8, rank: u8) -> Self {
+        assert!(file <= 7 && rank <= 7);
+        Self((rank << 3) | file)
+    }
+
+    pub fn from_mask(mask: u64) -> Self {
+        assert!(mask.is_power_of_two());
+        Self(mask.trailing_zeros() as u8)
+    }
+
+    pub fn index(self) -> u8 { self.0 }
+    pub fn file(self) -> u8 { self.0 & 7 }
+    pub fn rank(self) -> u8 { self.0 >> 3 }
+    pub fn mask(self) -> u64 { 1u64 << self.0 }
+}
+
+impl fmt::Display for Square {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}{}", (b'a' + self.file()) as char, (b'1' + self.rank()) as char)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn square_coordinates() {
+        let square = Square::new(28);
+
+        assert_eq!(square.file(), 4);
+        assert_eq!(square.rank(), 3);
+        assert_eq!(square.to_string(), "e4");
+        assert_eq!(square.mask(), 1u64 << 28);
+    }
+
+    #[test]
+    fn square_from_coords() {
+        let square = Square::from_coordinates(4, 3);
+
+        assert_eq!(square.index(), 28);
+    }
+
+    #[test]
+    fn square_from_mask() {
+        let square = Square::from_mask(1u64 << 28);
+
+        assert_eq!(square.file(), 4);
+        assert_eq!(square.rank(), 3);
+    }
+
+    #[test]
+    fn square_size() {
+        assert_eq!(size_of::<Square>(), 1);
+    }
+}

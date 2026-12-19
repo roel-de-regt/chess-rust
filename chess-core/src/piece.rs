@@ -1,3 +1,5 @@
+#[repr(i8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Piece {
     BlackKing = -6,
     BlackQueen = -5,

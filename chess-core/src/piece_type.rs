@@ -1,3 +1,5 @@
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceType {
     None = 0,
     Pawn = 1,
