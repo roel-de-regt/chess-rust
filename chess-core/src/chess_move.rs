@@ -12,7 +12,7 @@ use std::hash::{Hash, Hasher};
 /// | 6–11 | Destination square |
 /// | 12–15 | Move type |
 /// | 16–18 | Moving piece (0 unknown, 1–6 pawn through king, 7 reserved) |
-/// | 19–21 | Reserved |
+/// | 19–21 | Captured piece (0 none or unknown, 1-6 pawn through king, 7 reserved) |
 /// | 22–31 | Score |
 ///
 /// The compact representation omits the moving piece and score.
@@ -25,6 +25,7 @@ impl ChessMove {
     const TO_SHIFT: u32 = 6;
     const TYPE_SHIFT: u32 = 12;
     const PIECE_MOVING_SHIFT: u32 = 16;
+    const PIECE_CAPTURED_SHIFT: u32 = 19;
     const SCORE_SHIFT: u32 = 22;
 
     const SQUARE_MASK: u32 = 0x3F;
@@ -104,6 +105,32 @@ impl ChessMove {
             1..=6 => PieceType::from_code((value - 1) as u8),
             _ => None,
         }
+    }
+
+    pub const fn piece_captured(self) -> Option<PieceType> {
+        let value = (self.0 >> Self::PIECE_CAPTURED_SHIFT)
+            & Self::PIECE_TYPE_MASK;
+
+        match value {
+            1..=6 => PieceType::from_code((value - 1) as u8),
+            _ => None,
+        }
+    }
+
+    pub const fn with_piece_captured(
+        mut self,
+        piece_type: Option<PieceType>,
+    ) -> Self {
+        let value = match piece_type {
+            Some(piece) => piece as u32 + 1,
+            None => 0,
+        };
+
+        self.0 = (self.0
+            & !(Self::PIECE_TYPE_MASK << Self::PIECE_CAPTURED_SHIFT))
+            | (value << Self::PIECE_CAPTURED_SHIFT);
+
+        self
     }
 
     pub const fn is_capture(self) -> bool {
@@ -289,12 +316,50 @@ mod tests {
     fn from_compact_restores_move_without_metadata() {
         let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Capture)
             .with_score(500)
-            .with_piece_moving(PieceType::Knight);
+            .with_piece_moving(PieceType::Knight)
+            .with_piece_captured(Some(PieceType::Rook));
 
         let decoded = ChessMove::from_compact(mv.compact()).unwrap();
         assert_eq!(decoded, mv);
         assert_eq!(decoded.score(), 0);
         assert_eq!(decoded.piece_moving(), None);
+        assert_eq!(decoded.piece_captured(), None);
+    }
+
+    #[test]
+    fn replacing_and_clearing_captured_piece_preserves_other_fields() {
+        const MV: ChessMove = ChessMove::new(Square::new(1), Square::new(18), MoveType::Capture)
+            .with_piece_moving(PieceType::Knight)
+            .with_score(ChessMove::MAX_SCORE);
+        const CAPTURE: ChessMove = MV.with_piece_captured(Some(PieceType::Queen));
+        const VICTIM: Option<PieceType> = CAPTURE.piece_captured();
+        assert_eq!(VICTIM, Some(PieceType::Queen));
+        assert_eq!(MV.piece_captured(), None);
+
+        for code in 0..6 {
+            let victim = PieceType::try_from(code).unwrap();
+            let updated = CAPTURE.with_piece_captured(Some(victim));
+            assert_eq!(updated.piece_captured(), Some(victim));
+            assert_eq!(updated.piece_moving(), Some(PieceType::Knight));
+            assert_eq!(updated.score(), ChessMove::MAX_SCORE);
+            assert_eq!(updated.compact(), MV.compact());
+            assert_eq!(updated.with_piece_captured(None).0, MV.0);
+        }
+    }
+
+    #[test]
+    fn score_and_mover_updates_preserve_captured_piece() {
+        let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Capture)
+            .with_piece_captured(Some(PieceType::Rook))
+            .with_score(ChessMove::MAX_SCORE)
+            .with_piece_moving(PieceType::Knight);
+        assert_eq!(mv.piece_captured(), Some(PieceType::Rook));
+    }
+
+    #[test]
+    fn reserved_capture_code_decodes_as_none() {
+        let mv = ChessMove(7 << ChessMove::PIECE_CAPTURED_SHIFT);
+        assert_eq!(mv.piece_captured(), None);
     }
 
     #[test]
@@ -324,7 +389,10 @@ mod tests {
 
         let hasher = RandomState::new();
         let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Quiet);
-        let annotated = mv.with_score(1023).with_piece_moving(PieceType::Knight);
+        let annotated = mv
+            .with_score(1023)
+            .with_piece_moving(PieceType::Knight)
+            .with_piece_captured(Some(PieceType::Pawn));
 
         assert_eq!(hasher.hash_one(mv), hasher.hash_one(mv.compact()));
         assert_eq!(hasher.hash_one(annotated), hasher.hash_one(mv));

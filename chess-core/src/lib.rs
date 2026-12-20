@@ -4,3 +4,4 @@ pub mod piece;
 pub mod square;
 pub mod move_type;
 pub mod chess_move;
+pub mod board;
