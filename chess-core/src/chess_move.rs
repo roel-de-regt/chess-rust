@@ -1,22 +1,59 @@
-use crate::square::Square;
 use crate::move_type::MoveType;
 use crate::piece_type::PieceType;
+use crate::square::Square;
+use std::fmt;
+use std::hash::{Hash, Hasher};
 
-#[derive(Debug, Clone, Copy)]
+/// A packed move. Equality and hashing use only the low 16 bits.
+///
+/// | Bits | Contents |
+/// | --- | --- |
+/// | 0–5 | Source square |
+/// | 6–11 | Destination square |
+/// | 12–15 | Move type |
+/// | 16–18 | Moving piece (0 unknown, 1–6 pawn through king, 7 reserved) |
+/// | 19–21 | Reserved |
+/// | 22–31 | Score |
+///
+/// The compact representation omits the moving piece and score.
+#[must_use]
+#[derive(Clone, Copy)]
 pub struct ChessMove(u32);
 
 impl ChessMove {
-    const SQUARE_MASK: u32 = 0x003F;
-    const TYPE_MASK: u32 = 0xF000;
+    const FROM_SHIFT: u32 = 0;
+    const TO_SHIFT: u32 = 6;
+    const TYPE_SHIFT: u32 = 12;
+    const PIECE_MOVING_SHIFT: u32 = 16;
+    const SCORE_SHIFT: u32 = 22;
 
+    const SQUARE_MASK: u32 = 0x3F;
+    const TYPE_MASK: u32 = 0xF;
+    const PIECE_TYPE_MASK: u32 = 0x7;
+    const SCORE_MASK: u32 = 0x3FF;
+    const CAPTURE_MASK: u32 = 0b0100 << Self::TYPE_SHIFT;
+    const PROMOTION_MASK: u32 = 0b1000 << Self::TYPE_SHIFT;
+    const PROMOTION_PIECE_MASK: u32 = 0b11;
+
+    pub const MAX_SCORE: u16 = Self::SCORE_MASK as u16;
     pub const NONE: Self = Self(0);
 
     pub const fn new(from: Square, to: Square, move_type: MoveType) -> Self {
         Self(
-            (from.index() as u32)
-                | ((to.index() as u32) << 6)
-                | ((move_type as u32) << 12)
+            ((from.index() as u32) << Self::FROM_SHIFT)
+                | ((to.index() as u32) << Self::TO_SHIFT)
+                | ((move_type as u32) << Self::TYPE_SHIFT),
         )
+    }
+
+    /// Checks the move type, without checking chess legality. Zero represents [Self::NONE].
+    pub const fn from_compact(value: u16) -> Option<Self> {
+        let move_type = ((value as u32 >> Self::TYPE_SHIFT) & Self::TYPE_MASK) as u8;
+
+        match MoveType::from_code(move_type) {
+            Some(_) => Some(Self(value as u32)),
+            None => None,
+        }
     }
 
     pub const fn compact(self) -> u16 {
@@ -28,28 +65,24 @@ impl ChessMove {
     }
 
     pub const fn from(self) -> Square {
-        Square::new((self.0 & Self::SQUARE_MASK) as u8)
+        Square::new(((self.0 >> Self::FROM_SHIFT) & Self::SQUARE_MASK) as u8)
     }
 
     pub const fn to(self) -> Square {
-        Square::new(((self.0 >> 6) & Self::SQUARE_MASK) as u8)
+        Square::new(((self.0 >> Self::TO_SHIFT) & Self::SQUARE_MASK) as u8)
     }
 
     pub const fn move_type(self) -> MoveType {
-        MoveType::from_code(
-            ((self.0 & Self::TYPE_MASK) >> 12) as u8
-        ).expect("Invalid move type")
+        MoveType::from_code(((self.0 >> Self::TYPE_SHIFT) & Self::TYPE_MASK) as u8)
+            .expect("Invalid move type")
     }
-
-    const SCORE_SHIFT: u32 = 22;
-    const SCORE_MASK: u32 = 0x3FF;
 
     pub const fn score(self) -> u16 {
         (self.0 >> Self::SCORE_SHIFT) as u16
     }
 
     pub const fn with_score(mut self, score: u16) -> Self {
-        assert!(score <= 1023);
+        assert!(score <= Self::MAX_SCORE);
 
         self.0 = (self.0 & !(Self::SCORE_MASK << Self::SCORE_SHIFT))
             | ((score as u32) << Self::SCORE_SHIFT);
@@ -57,25 +90,21 @@ impl ChessMove {
         self
     }
 
-    const PIECE_TYPE_MASK: u32 = 0x7;
-    const PIECE_MOVING_SHIFT: u32 = 16;
-
     pub const fn with_piece_moving(mut self, piece_type: PieceType) -> Self {
         self.0 = (self.0 & !(Self::PIECE_TYPE_MASK << Self::PIECE_MOVING_SHIFT))
-            | ((piece_type as u32) << Self::PIECE_MOVING_SHIFT);
+            | ((piece_type as u32 + 1) << Self::PIECE_MOVING_SHIFT);
 
         self
     }
 
     pub const fn piece_moving(self) -> Option<PieceType> {
-        let value = (self.0 >> Self::PIECE_MOVING_SHIFT)
-            & Self::PIECE_TYPE_MASK;
+        let value = (self.0 >> Self::PIECE_MOVING_SHIFT) & Self::PIECE_TYPE_MASK;
 
-        PieceType::from_code(value as u8)
+        match value {
+            1..=6 => PieceType::from_code((value - 1) as u8),
+            _ => None,
+        }
     }
-
-    const CAPTURE_MASK: u32 = 0x4000;
-    const PROMOTION_MASK: u32 = 0x8000;
 
     pub const fn is_capture(self) -> bool {
         self.0 & Self::CAPTURE_MASK != 0
@@ -94,7 +123,10 @@ impl ChessMove {
     }
 
     pub const fn is_castling(self) -> bool {
-        matches!(self.move_type(), MoveType::KingSideCastling | MoveType::QueenSideCastling)
+        matches!(
+            self.move_type(),
+            MoveType::KingSideCastling | MoveType::QueenSideCastling
+        )
     }
 
     pub const fn is_king_side_castling(self) -> bool {
@@ -105,8 +137,13 @@ impl ChessMove {
         matches!(self.move_type(), MoveType::QueenSideCastling)
     }
 
+    pub const fn is_tactical(self) -> bool {
+        self.is_capture() || self.is_promotion()
+    }
+
+    /// Includes double pawn pushes and castling. The sentinel is neither quiet nor tactical.
     pub const fn is_quiet(self) -> bool {
-        matches!(self.move_type(), MoveType::Quiet)
+        !self.is_none() && !self.is_tactical()
     }
 
     pub const fn promotion(self) -> Option<PieceType> {
@@ -114,13 +151,45 @@ impl ChessMove {
             return None;
         }
 
-        Some(match (self.0 >> 12) & 0x03 {
-            0 => PieceType::Knight,
-            1 => PieceType::Bishop,
-            2 => PieceType::Rook,
-            3 => PieceType::Queen,
-            _ => unreachable!(),
-        })
+        Some(
+            match (self.0 >> Self::TYPE_SHIFT) & Self::PROMOTION_PIECE_MASK {
+                0 => PieceType::Knight,
+                1 => PieceType::Bishop,
+                2 => PieceType::Rook,
+                3 => PieceType::Queen,
+                _ => unreachable!(),
+            },
+        )
+    }
+}
+
+impl From<ChessMove> for u16 {
+    fn from(mv: ChessMove) -> Self {
+        mv.compact()
+    }
+}
+
+impl TryFrom<u16> for ChessMove {
+    type Error = u16;
+
+    fn try_from(value: u16) -> Result<Self, Self::Error> {
+        Self::from_compact(value).ok_or(value)
+    }
+}
+
+impl fmt::Debug for ChessMove {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_none() {
+            return f.write_str("ChessMove::NONE");
+        }
+
+        f.debug_struct("ChessMove")
+            .field("from", &format_args!("{}", self.from()))
+            .field("to", &format_args!("{}", self.to()))
+            .field("move_type", &self.move_type())
+            .field("piece_moving", &self.piece_moving())
+            .field("score", &self.score())
+            .finish()
     }
 }
 
@@ -131,6 +200,30 @@ impl PartialEq for ChessMove {
 }
 
 impl Eq for ChessMove {}
+
+impl Hash for ChessMove {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.compact().hash(state);
+    }
+}
+
+impl fmt::Display for ChessMove {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_none() {
+            return write!(f, "(none)");
+        }
+
+        let suffix = match self.promotion() {
+            Some(PieceType::Knight) => "n",
+            Some(PieceType::Bishop) => "b",
+            Some(PieceType::Rook) => "r",
+            Some(PieceType::Queen) => "q",
+            _ => "",
+        };
+
+        write!(f, "{}{}{}", self.from(), self.to(), suffix)
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -169,8 +262,47 @@ mod tests {
     }
 
     #[test]
+    fn from_compact_round_trips_all_valid_encodings() {
+        for value in (0..=0x5FFF).chain(0x8000..=u16::MAX) {
+            let mv = ChessMove::from_compact(value).unwrap();
+            assert_eq!(mv.compact(), value);
+            assert_eq!(u16::from(mv), value);
+            assert_eq!(ChessMove::try_from(value), Ok(mv));
+        }
+    }
+
+    #[test]
+    fn from_compact_rejects_reserved_move_types() {
+        for value in 0x6000..=0x7FFF {
+            assert_eq!(ChessMove::try_from(value), Err(value));
+            assert_eq!(ChessMove::from_compact(value), None, "{value:#06x}");
+        }
+    }
+
+    #[test]
+    fn from_compact_decodes_zero_as_the_none_move() {
+        const DECODED: Option<ChessMove> = ChessMove::from_compact(0);
+        assert_eq!(DECODED, Some(ChessMove::NONE));
+    }
+
+    #[test]
+    fn from_compact_restores_move_without_metadata() {
+        let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Capture)
+            .with_score(500)
+            .with_piece_moving(PieceType::Knight);
+
+        let decoded = ChessMove::from_compact(mv.compact()).unwrap();
+        assert_eq!(decoded, mv);
+        assert_eq!(decoded.score(), 0);
+        assert_eq!(decoded.piece_moving(), None);
+    }
+
+    #[test]
     fn none_has_zero_encoding() {
         assert!(ChessMove::NONE.is_none());
+        assert!(!ChessMove::NONE.is_quiet());
+        assert!(!ChessMove::NONE.is_tactical());
+        assert_eq!(ChessMove::NONE.piece_moving(), None);
         assert_eq!(ChessMove::NONE.compact(), 0);
     }
 
@@ -187,17 +319,96 @@ mod tests {
     }
 
     #[test]
+    fn hash_uses_only_the_compact_move() {
+        use std::hash::{BuildHasher, RandomState};
+
+        let hasher = RandomState::new();
+        let mv = ChessMove::new(Square::new(1), Square::new(18), MoveType::Quiet);
+        let annotated = mv.with_score(1023).with_piece_moving(PieceType::Knight);
+
+        assert_eq!(hasher.hash_one(mv), hasher.hash_one(mv.compact()));
+        assert_eq!(hasher.hash_one(annotated), hasher.hash_one(mv));
+    }
+
+    #[test]
+    fn hash_set_distinguishes_promotions_but_ignores_metadata() {
+        use std::collections::HashSet;
+
+        let from = Square::new(52);
+        let to = Square::new(60);
+        let queen = ChessMove::new(from, to, MoveType::PromoteQueen);
+        let knight = ChessMove::new(from, to, MoveType::PromoteKnight);
+        let mut moves = HashSet::new();
+
+        assert!(moves.insert(queen));
+        assert!(!moves.insert(queen.with_score(100)));
+        assert!(moves.insert(knight));
+    }
+
+    #[test]
+    fn debug_shows_move_fields_and_metadata() {
+        let mv = ChessMove::new(Square::new(12), Square::new(28), MoveType::DoublePush)
+            .with_piece_moving(PieceType::Pawn)
+            .with_score(100);
+        assert_eq!(
+            format!("{mv:?}"),
+            "ChessMove { from: e2, to: e4, move_type: DoublePush, piece_moving: Some(Pawn), score: 100 }"
+        );
+        assert_eq!(format!("{:?}", ChessMove::NONE), "ChessMove::NONE");
+    }
+
+    #[test]
+    fn display_none_move() {
+        assert_eq!(ChessMove::NONE.to_string(), "(none)");
+        assert_eq!(ChessMove::NONE.with_score(42).to_string(), "(none)");
+    }
+
+    #[test]
+    fn display_non_promotions_as_coordinates() {
+        use MoveType::*;
+        let cases = [
+            (6, 21, Quiet, "g1f3"),
+            (12, 28, DoublePush, "e2e4"),
+            (4, 6, KingSideCastling, "e1g1"),
+            (60, 58, QueenSideCastling, "e8c8"),
+            (28, 35, Capture, "e4d5"),
+            (36, 43, EnPassant, "e5d6"),
+        ];
+
+        for (from, to, kind, expected) in cases {
+            let mv = ChessMove::new(Square::new(from), Square::new(to), kind);
+            assert_eq!(mv.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn display_promotions_with_lowercase_piece_suffix() {
+        use MoveType::*;
+        let cases = [
+            (PromoteKnight, 60, "e7e8n"),
+            (PromoteBishop, 60, "e7e8b"),
+            (PromoteRook, 60, "e7e8r"),
+            (PromoteQueen, 60, "e7e8q"),
+            (CapturePromoteKnight, 59, "e7d8n"),
+            (CapturePromoteBishop, 59, "e7d8b"),
+            (CapturePromoteRook, 59, "e7d8r"),
+            (CapturePromoteQueen, 59, "e7d8q"),
+        ];
+
+        for (kind, to, expected) in cases {
+            let mv = ChessMove::new(Square::new(52), Square::new(to), kind);
+            assert_eq!(mv.to_string(), expected);
+        }
+    }
+
+    #[test]
     fn chess_move_size() {
         assert_eq!(std::mem::size_of::<ChessMove>(), 4);
     }
 
     #[test]
     fn score_preserves_move_identity() {
-        let original = ChessMove::new(
-            Square::new(12),
-            Square::new(20),
-            MoveType::Quiet,
-        );
+        let original = ChessMove::new(Square::new(12), Square::new(20), MoveType::Quiet);
 
         let scored = original.with_score(100);
 
@@ -224,13 +435,13 @@ mod tests {
     #[test]
     #[should_panic]
     fn rejects_score_above_ten_bits() {
-        ChessMove::NONE.with_score(1024);
+        let _ = ChessMove::NONE.with_score(ChessMove::MAX_SCORE + 1);
     }
 
     #[test]
     fn replacing_moving_piece_preserves_score_and_move() {
         let mv = ChessMove::new(Square::new(56), Square::new(63), MoveType::Capture);
-        assert_eq!(mv.piece_moving(), Some(PieceType::Pawn));
+        assert_eq!(mv.piece_moving(), None);
 
         let scored = mv.with_score(1023).with_piece_moving(PieceType::Queen);
         for code in 0..6 {
@@ -244,8 +455,8 @@ mod tests {
     }
 
     #[test]
-    fn invalid_moving_piece_codes_return_none() {
-        for code in [6, 7] {
+    fn unknown_and_reserved_moving_piece_codes_return_none() {
+        for code in [0, 7] {
             let mv = ChessMove(code << ChessMove::PIECE_MOVING_SHIFT);
             assert_eq!(mv.piece_moving(), None);
         }
@@ -276,12 +487,22 @@ mod tests {
             assert_eq!(mv.is_capture(), capture, "{kind:?}");
             assert_eq!(mv.is_promotion(), promotion.is_some(), "{kind:?}");
             assert_eq!(mv.promotion(), promotion, "{kind:?}");
-            assert_eq!(mv.is_quiet(), kind == Quiet);
+            assert_eq!(
+                mv.is_quiet(),
+                matches!(
+                    kind,
+                    Quiet | DoublePush | KingSideCastling | QueenSideCastling
+                )
+            );
+            assert_eq!(mv.is_tactical(), capture || promotion.is_some());
             assert_eq!(mv.is_double_push(), kind == DoublePush);
             assert_eq!(mv.is_en_passant(), kind == EnPassant);
             assert_eq!(mv.is_king_side_castling(), kind == KingSideCastling);
             assert_eq!(mv.is_queen_side_castling(), kind == QueenSideCastling);
-            assert_eq!(mv.is_castling(), kind == KingSideCastling || kind == QueenSideCastling);
+            assert_eq!(
+                mv.is_castling(),
+                kind == KingSideCastling || kind == QueenSideCastling
+            );
         }
     }
 
@@ -303,7 +524,9 @@ mod tests {
             assert!(MV.is_capture() && MV.is_promotion());
             assert!(matches!(MV.promotion(), Some(PieceType::Queen)));
             assert!(!MV.is_quiet() && !MV.is_double_push() && !MV.is_en_passant());
-            assert!(!MV.is_castling() && !MV.is_king_side_castling() && !MV.is_queen_side_castling());
+            assert!(
+                !MV.is_castling() && !MV.is_king_side_castling() && !MV.is_queen_side_castling()
+            );
         }
     }
 }

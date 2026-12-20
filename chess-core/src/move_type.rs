@@ -1,3 +1,8 @@
+/// Four-bit code stored in bits 12–15 of a move.
+///
+/// Bit 2 marks captures, including en passant. Bit 3 marks promotions.
+/// For promotions, bits 0–1 select knight, bishop, rook, or queen in that order.
+/// Codes 6 and 7 are reserved.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveType {
@@ -23,21 +28,21 @@ pub enum MoveType {
 impl MoveType {
     pub(crate) const fn from_code(value: u8) -> Option<Self> {
         match value {
-            0  => Some(Self::Quiet),
-            1  => Some(Self::DoublePush),
-            2  => Some(Self::KingSideCastling),
-            3  => Some(Self::QueenSideCastling),
-            4  => Some(Self::Capture),
-            5  => Some(Self::EnPassant),
-            8  => Some(Self::PromoteKnight),
-            9  => Some(Self::PromoteBishop),
+            0 => Some(Self::Quiet),
+            1 => Some(Self::DoublePush),
+            2 => Some(Self::KingSideCastling),
+            3 => Some(Self::QueenSideCastling),
+            4 => Some(Self::Capture),
+            5 => Some(Self::EnPassant),
+            8 => Some(Self::PromoteKnight),
+            9 => Some(Self::PromoteBishop),
             10 => Some(Self::PromoteRook),
             11 => Some(Self::PromoteQueen),
             12 => Some(Self::CapturePromoteKnight),
             13 => Some(Self::CapturePromoteBishop),
             14 => Some(Self::CapturePromoteRook),
             15 => Some(Self::CapturePromoteQueen),
-            _  => None,
+            _ => None,
         }
     }
 }

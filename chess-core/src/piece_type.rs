@@ -1,15 +1,19 @@
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceType {
-    Pawn = 0,
+    Pawn   = 0,
     Knight = 1,
     Bishop = 2,
-    Rook = 3,
-    Queen = 4,
-    King = 5,
+    Rook   = 3,
+    Queen  = 4,
+    King   = 5,
 }
 
 impl PieceType {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
     pub(crate) const fn from_code(value: u8) -> Option<Self> {
         match value {
             0 => Some(PieceType::Pawn),
@@ -18,7 +22,7 @@ impl PieceType {
             3 => Some(PieceType::Rook),
             4 => Some(PieceType::Queen),
             5 => Some(PieceType::King),
-            _ => None
+            _ => None,
         }
     }
 }
@@ -47,6 +51,7 @@ mod tests {
 
         for (code, piece) in (0u8..).zip(pieces) {
             assert_eq!(piece as u8, code);
+            assert_eq!(piece.index(), code as usize);
             assert_eq!(PieceType::try_from(code), Ok(piece));
         }
     }

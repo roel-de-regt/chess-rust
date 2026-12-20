@@ -28,6 +28,10 @@ impl Piece {
         }
     }
 
+    pub const fn piece_type(self) -> PieceType {
+        PieceType::from_code(self as u8 % 6).expect("Invalid piece type")
+    }
+
     pub const fn index(self) -> usize {
         self as usize
     }
@@ -52,7 +56,7 @@ impl Piece {
             ],
         ];
 
-        PIECES[side as usize][piece_type as usize]
+        PIECES[side.index()][piece_type.index()]
     }
 }
 
@@ -64,7 +68,9 @@ mod tests {
     fn all_pieces_have_the_expected_side_and_index() {
         for (side, offset) in [(Side::White, 0), (Side::Black, 6)] {
             for code in 0..6 {
-                let piece = Piece::new(side, PieceType::try_from(code).unwrap());
+                let kind = PieceType::try_from(code).unwrap();
+                let piece = Piece::new(side, kind);
+                assert_eq!(piece.piece_type(), kind);
                 assert_eq!(piece.side(), side);
                 assert_eq!(piece.index(), offset + code as usize);
             }

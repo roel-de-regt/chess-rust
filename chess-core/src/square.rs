@@ -19,21 +19,50 @@ impl Square {
         Self(mask.trailing_zeros() as u8)
     }
 
-    pub const fn index(self) -> u8 { self.0 }
-    pub const fn file(self) -> u8 { self.0 & 7 }
-    pub const fn rank(self) -> u8 { self.0 >> 3 }
-    pub const fn mask(self) -> u64 { 1u64 << self.0 }
+    /// Mirrors the rank while preserving the file (a1 becomes a8).
+    pub const fn flip_vertical(self) -> Self {
+        Self(self.0 ^ 0b111_000)
+    }
+
+    pub const fn index(self) -> u8 {
+        self.0
+    }
+    pub const fn file(self) -> u8 {
+        self.0 & 7
+    }
+    pub const fn rank(self) -> u8 {
+        self.0 >> 3
+    }
+    pub const fn mask(self) -> u64 {
+        1u64 << self.0
+    }
 }
 
 impl fmt::Display for Square {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}{}", (b'a' + self.file()) as char, (b'1' + self.rank()) as char)
+        write!(
+            f,
+            "{}{}",
+            (b'a' + self.file()) as char,
+            (b'1' + self.rank()) as char
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vertical_flip_mirrors_every_rank() {
+        for index in 0..64 {
+            let square = Square::new(index);
+            let flipped = square.flip_vertical();
+            assert_eq!(flipped.file(), square.file());
+            assert_eq!(flipped.rank(), 7 - square.rank());
+            assert_eq!(flipped.flip_vertical(), square);
+        }
+    }
 
     #[test]
     fn square_coordinates() {
