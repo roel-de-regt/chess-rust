@@ -20,6 +20,22 @@ pub enum Piece {
 }
 
 impl Piece {
+
+    pub const ALL: [Piece; 12] = [
+        Self::WhitePawn,
+        Self::WhiteKnight,
+        Self::WhiteBishop,
+        Self::WhiteRook,
+        Self::WhiteQueen,
+        Self::WhiteKing,
+        Self::BlackPawn,
+        Self::BlackKnight,
+        Self::BlackBishop,
+        Self::BlackRook,
+        Self::BlackQueen,
+        Self::BlackKing,
+    ];
+    
     pub const fn side(self) -> Side {
         if (self as u8) < 6 {
             Side::White
@@ -63,6 +79,16 @@ impl Piece {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn piece_size() {
+        assert_eq!(size_of::<Piece>(), 1);
+    }
+
+    #[test]
+    fn optional_piece_size() {
+        assert_eq!(size_of::<Option<Piece>>(), 1);
+    }
 
     #[test]
     fn all_pieces_have_the_expected_side_and_index() {

@@ -39,6 +39,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn piece_type_size() {
+        assert_eq!(size_of::<PieceType>(), 1);
+    }
+
+    #[test]
+    fn optional_piece_type_size() {
+        assert_eq!(size_of::<Option<PieceType>>(), 1);
+    }
+
+    #[test]
     fn round_trip_all_piece_types() {
         let pieces = [
             PieceType::Pawn,
