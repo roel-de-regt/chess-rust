@@ -5,3 +5,5 @@ pub mod square;
 pub mod move_type;
 pub mod chess_move;
 pub mod board;
+pub mod castling_rights;
+pub mod position;
