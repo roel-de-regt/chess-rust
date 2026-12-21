@@ -7,3 +7,6 @@ pub mod chess_move;
 pub mod board;
 pub mod castling_rights;
 pub mod position;
+mod generators;
+pub mod move_generator;
+pub mod squares;

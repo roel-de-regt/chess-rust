@@ -19,6 +19,17 @@ impl Square {
         Self(mask.trailing_zeros() as u8)
     }
 
+    /// Moves by signed file and rank offsets, returning None off the board.
+    pub const fn offset(self, dx: i8, dy: i8) -> Option<Self> {
+        let file = self.file() as i16 + dx as i16;
+        let rank = self.rank() as i16 + dy as i16;
+        if file >= 0 && file < 8 && rank >= 0 && rank < 8 {
+            Some(Self::from_coordinates(file as u8, rank as u8))
+        } else {
+            None
+        }
+    }
+
     /// Mirrors the rank while preserving the file (a1 becomes a8).
     pub const fn flip_vertical(self) -> Self {
         Self(self.0 ^ 0b111_000)
@@ -52,6 +63,21 @@ impl fmt::Display for Square {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offsets_stay_on_the_board_without_wrapping() {
+        let a1 = Square::new(0);
+        let h8 = Square::new(63);
+        assert_eq!(a1.offset(7, 7), Some(h8));
+        assert_eq!(h8.offset(-7, -7), Some(a1));
+        assert_eq!(a1.offset(0, 0), Some(a1));
+        assert_eq!(a1.offset(-1, 1), None);
+        assert_eq!(h8.offset(1, -1), None);
+        assert_eq!(a1.offset(0, -1), None);
+        assert_eq!(h8.offset(0, 1), None);
+        assert_eq!(h8.offset(i8::MAX, 0), None);
+        assert_eq!(a1.offset(0, i8::MIN), None);
+    }
 
     #[test]
     fn vertical_flip_mirrors_every_rank() {
