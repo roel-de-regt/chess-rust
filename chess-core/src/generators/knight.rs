@@ -2,13 +2,11 @@ use super::leaper::generate_leaper_attacks;
 use crate::board::Board;
 use crate::chess_move::ChessMove;
 use crate::move_generator::MoveFilter;
-use crate::move_type::MoveType;
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
 use crate::side::Side;
 use crate::square::Square;
-use crate::squares::Squares;
 
 const KNIGHT_ATTACKS: [u64; 64] = generate_leaper_attacks(&[
     (-2, -1),
@@ -44,28 +42,20 @@ pub fn pseudo_moves(
     to_mask: u64,
     filter: MoveFilter,
 ) -> impl Iterator<Item = ChessMove> + use<> {
-    let board = position.board();
-    let side = position.side_to_move();
-    let knights = board.piece_mask(Piece::new(side, PieceType::Knight)) & from_mask;
-    let opponents = board.occupancy(!side);
-    let targets = filter.targets(board, side) & to_mask;
-
-    Squares::new(knights).flat_map(move |from| {
-        Squares::new(attacks(from) & targets).map(move |to| {
-            let move_type = if opponents & to.mask() != 0 {
-                MoveType::Capture
-            } else {
-                MoveType::Quiet
-            };
-
-            ChessMove::new(from, to, move_type).with_piece_moving(PieceType::Knight)
-        })
-    })
+    super::ordinary_moves(
+        position,
+        from_mask,
+        to_mask,
+        filter,
+        PieceType::Knight,
+        |square, _| attacks(square),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::squares::Squares;
 
     #[test]
     fn knight_attacks_from_corner() {
