@@ -10,3 +10,6 @@ pub mod position;
 mod generators;
 pub mod move_generator;
 pub mod squares;
+
+mod fen;
+pub mod perft;

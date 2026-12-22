@@ -1,6 +1,6 @@
 use super::*;
 use crate::castling_rights::CastlingRights;
-use crate::piece::Piece;
+use crate::perft::perft;
 use crate::piece_type::PieceType;
 use crate::side::Side::{Black, White};
 use std::collections::HashSet;
@@ -9,46 +9,14 @@ const ALL: u64 = u64::MAX;
 
 // Read just the piece placement field of a test position, starting on rank eight.
 fn position(placement: &str, side: Side, rights: CastlingRights, ep: Option<Square>) -> Position {
-    let mut board = Board::default();
-    assert_eq!(placement.split('/').count(), 8);
-    for (rank, row) in (0..8).rev().zip(placement.split('/')) {
-        let mut file = 0;
-        for ch in row.chars() {
-            if let Some(skip) = ch.to_digit(10) {
-                file += skip as u8;
-                continue;
-            }
-            let color = if ch.is_ascii_uppercase() {
-                White
-            } else {
-                Black
-            };
-            let kind = match ch.to_ascii_lowercase() {
-                'p' => PieceType::Pawn,
-                'n' => PieceType::Knight,
-                'b' => PieceType::Bishop,
-                'r' => PieceType::Rook,
-                'q' => PieceType::Queen,
-                'k' => PieceType::King,
-                _ => panic!("invalid piece {ch}"),
-            };
-            board.add_piece(
-                Square::from_coordinates(file, rank),
-                Piece::new(color, kind),
-            );
-            file += 1;
-        }
-        assert_eq!(file, 8);
-    }
-    Position::new(board, side, rights, ep, 0, 1)
-}
-
-fn perft(p: &Position, depth: u8) -> usize {
-    let moves = legal_moves(p, ALL, ALL, MoveFilter::All);
-    if depth == 1 {
-        return moves.count();
-    }
-    moves.map(|mv| perft(&p.make_move(mv).0, depth - 1)).sum()
+    Position::new(
+        crate::fen::placement(placement).unwrap(),
+        side,
+        rights,
+        ep,
+        0,
+        1,
+    )
 }
 
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
@@ -58,7 +26,7 @@ const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R"
 fn starting_position_perft() {
     let p = position(START, White, CastlingRights::ALL, None);
     for (depth, expected) in [(1, 20), (2, 400), (3, 8902), (4, 197281)] {
-        assert_eq!(perft(&p, depth), expected);
+        assert_eq!(perft(&p, depth).unwrap(), expected);
     }
 }
 
@@ -66,7 +34,7 @@ fn starting_position_perft() {
 fn kiwipete_perft() {
     let p = position(KIWIPETE, White, CastlingRights::ALL, None);
     for (depth, expected) in [(1, 48), (2, 2039), (3, 97862)] {
-        assert_eq!(perft(&p, depth), expected);
+        assert_eq!(perft(&p, depth).unwrap(), expected);
     }
 }
 
@@ -78,7 +46,7 @@ fn rook_and_pawn_endgame_perft() {
         CastlingRights::NONE,
         None,
     );
-    assert_eq!(perft(&p, 4), 43238);
+    assert_eq!(perft(&p, 4).unwrap(), 43238);
 }
 
 #[test]
