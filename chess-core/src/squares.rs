@@ -31,6 +31,7 @@ impl Squares {
 impl Iterator for Squares {
     type Item = Square;
 
+    #[inline]
     fn next(&mut self) -> Option<Square> {
         if self.mask == 0 {
             return None;
