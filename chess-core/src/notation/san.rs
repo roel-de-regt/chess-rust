@@ -1,7 +1,7 @@
 //! Standard Algebraic Notation for legal moves in a given position.
 use super::symbol;
 use crate::chess_move::ChessMove;
-use crate::move_generator::{MoveFilter, is_square_attacked, legal_moves};
+use crate::move_generator::{MoveFilter, legal_moves};
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
@@ -95,9 +95,8 @@ fn format_legal(position: &Position, mv: ChessMove, next: &Position) -> String {
         }
     }
 
-    if is_square_attacked(next.board(), next.king_square(), position.side_to_move()) {
-        let reply = legal_moves(next, u64::MAX, u64::MAX, MoveFilter::All).next();
-        text.push(if reply.is_some() { '+' } else { '#' });
+    if next.is_in_check() {
+        text.push(if next.has_legal_moves() { '+' } else { '#' });
     }
     text
 }
@@ -131,11 +130,9 @@ mod tests {
     use super::*;
     use crate::notation::fen;
 
-    const INITIAL: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
     #[test]
     fn opening_sequence_ends_in_mate() {
-        let mut p = fen::parse(INITIAL).unwrap();
+        let mut p = Position::initial();
         for san in ["e4", "e5", "Bc4", "Nc6", "Qh5", "Nf6", "Qxf7#"] {
             let mv = parse(&p, san).unwrap();
             let (next, played) = p.make_move(mv);
@@ -193,7 +190,7 @@ mod tests {
 
     #[test]
     fn rejects_illegal_and_noncanonical_input() {
-        let p = fen::parse(INITIAL).unwrap();
+        let p = Position::initial();
         for text in [
             "", "e5", "e2e4", "e4+", "Nxf3", "Ngf3", "e4!", "Nf3 ", "0-0", "O-O", "♘f3", "a9",
             "e4=Q",
@@ -220,7 +217,7 @@ mod tests {
     #[test]
     fn every_legal_move_round_trips() {
         for fen in [
-            INITIAL,
+            Position::INITIAL_FEN,
             "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
             "1r5k/P7/8/8/8/8/8/4K3 w - - 0 1",
         ] {

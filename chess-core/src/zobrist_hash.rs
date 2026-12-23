@@ -1,12 +1,10 @@
 //! Deterministic position keys compatible with the C# engine.
 use crate::chess_move::ChessMove;
-use crate::move_generator::legal_en_passant_target;
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
 use crate::side::Side;
 use crate::square::Square;
-use crate::squares::Squares;
 
 struct ZobristKeys {
     pieces: [[u64; 12]; 64],
@@ -24,10 +22,8 @@ pub fn hash(position: &Position) -> u64 {
     if position.side_to_move() == Side::Black {
         key ^= ZOBRIST_KEYS.side_to_move;
     }
-    for piece in Piece::ALL {
-        for square in Squares::new(position.board().piece_mask(piece)) {
-            key ^= ZOBRIST_KEYS.piece(piece, square);
-        }
+    for (square, piece) in position.pieces() {
+        key ^= ZOBRIST_KEYS.piece(piece, square);
     }
     key ^ state_key(position)
 }
@@ -38,13 +34,7 @@ pub fn hash(position: &Position) -> u64 {
 pub fn incremental_hash(old: &Position, mv: ChessMove, new: &Position) -> u64 {
     let side = old.side_to_move();
     debug_assert_eq!(new.side_to_move(), !side);
-    let moving = match mv.piece_moving() {
-        Some(kind) => Piece::new(side, kind),
-        None => old
-            .board()
-            .piece_at(mv.from())
-            .expect("missing moving piece"),
-    };
+    let moving = old.moving_piece(mv).expect("missing moving piece");
     let placed = match mv.promotion() {
         Some(kind) => Piece::new(side, kind),
         None => moving,
@@ -85,7 +75,7 @@ pub fn incremental_hash(old: &Position, mv: ChessMove, new: &Position) -> u64 {
 
 fn state_key(position: &Position) -> u64 {
     let rights = ZOBRIST_KEYS.castling[position.castling_rights().index()];
-    if let Some(target) = legal_en_passant_target(position) {
+    if let Some(target) = position.legal_en_passant_target() {
         return rights ^ ZOBRIST_KEYS.en_passant[target.file() as usize];
     }
     rights
@@ -156,13 +146,11 @@ mod tests {
     use crate::move_generator::{MoveFilter, legal_moves};
     use std::collections::HashSet;
 
-    const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
     #[test]
     fn matches_csharp_zobrist_hash() {
         // Recorded from Chess.Core.Notation.Fen.Parse(fen).Hash.
         for (fen, expected) in [
-            (START, 0xe76d058d412e6ef3),
+            (Position::INITIAL_FEN, 0xe76d058d412e6ef3),
             (
                 "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
                 0x4c54b82a945bd883,
@@ -179,7 +167,7 @@ mod tests {
 
     #[test]
     fn side_and_castling_rights_affect_hash_but_clocks_do_not() {
-        let initial: Position = START.parse().unwrap();
+        let initial: Position = Position::initial();
         let mut keys = HashSet::new();
         for mask in 0..16 {
             let mut rights = CastlingRights::NONE;
@@ -273,7 +261,7 @@ mod tests {
 
     #[test]
     fn incremental_hashes_chain_across_moves_and_en_passant_expiration() {
-        for fen in [START, "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1"] {
+        for fen in [Position::INITIAL_FEN, "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1"] {
             check_moves(&fen.parse().unwrap(), 3, &mut 0);
         }
     }

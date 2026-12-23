@@ -12,7 +12,6 @@ use crate::squares::Squares;
 const FILE_A: u64 = 0x0101_0101_0101_0101;
 const FILE_H: u64 = FILE_A << 7;
 const RANK_2: u64 = 0xff << 8;
-const RANK_5: u64 = 0xff << 32;
 const RANK_7: u64 = 0xff << 48;
 
 /// Diagonal attacks of all supplied pawns, independent of occupancy.
@@ -49,11 +48,11 @@ pub fn pseudo_moves(
     let destinations = orient(to_mask);
     let empty = orient(board.empty());
     let opponents = orient(board.occupancy(!side)) & destinations;
-    let victims = orient(board.piece_mask(Piece::new(!side, PieceType::Pawn)));
-    let ep = orient(position.en_passant_target().map_or(0, Square::mask))
-        & destinations
-        & empty
-        & (victims << 8);
+    let ep = orient(
+        position
+            .pseudo_legal_en_passant_target()
+            .map_or(0, Square::mask),
+    ) & destinations;
     let quiet = matches!(filter, MoveFilter::Quiet | MoveFilter::All);
     let tactical = matches!(filter, MoveFilter::Tactical | MoveFilter::All);
     let forward = pawns & (empty >> 8);
@@ -69,8 +68,8 @@ pub fn pseudo_moves(
         (tactical, single & RANK_7, 8, Quiet),
         (tactical, left & (opponents >> 7), 7, Capture),
         (tactical, right & (opponents >> 9), 9, Capture),
-        (tactical, left & RANK_5 & (ep >> 7), 7, EnPassant),
-        (tactical, right & RANK_5 & (ep >> 9), 9, EnPassant),
+        (tactical, left & (ep >> 7), 7, EnPassant),
+        (tactical, right & (ep >> 9), 9, EnPassant),
     ];
     batches
         .into_iter()

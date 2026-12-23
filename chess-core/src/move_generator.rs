@@ -94,14 +94,9 @@ pub(crate) fn leaves_king_safe(board: &Board, side: Side, mv: ChessMove) -> bool
     !is_square_attacked(&next, next.king_square(side), !side)
 }
 
-/// The en passant target only when at least one capture leaves the king safe.
-pub fn legal_en_passant_target(position: &Position) -> Option<Square> {
-    position
-        .en_passant_target()
-        .filter(|&target| can_capture_en_passant(position, target))
-}
-
-fn can_capture_en_passant(position: &Position, target: Square) -> bool {
+/// Returns the target and the pawns that could capture there before king-safety checks.
+pub(crate) fn en_passant_candidates(position: &Position) -> Option<(Square, u64)> {
+    let target = position.en_passant_target()?;
     let board = position.board();
     let side = position.side_to_move();
     let (rank, step) = if side == Side::White { (5, -1) } else { (2, 1) };
@@ -113,18 +108,28 @@ fn can_capture_en_passant(position: &Position, target: Square) -> bool {
         || board.piece_at(target.offset(0, step).unwrap())
             != Some(Piece::new(!side, PieceType::Pawn))
     {
-        return false;
+        return None;
     }
+    Some((target, sources))
+}
+
+/// The en passant target only when at least one capture leaves the king safe.
+pub fn legal_en_passant_target(position: &Position) -> Option<Square> {
+    let (target, sources) = en_passant_candidates(position)?;
+    let board = position.board();
+    let side = position.side_to_move();
     let kings = board.piece_mask(Piece::new(side, PieceType::King));
     if !kings.is_power_of_two() {
         // Partial boards used by the pseudo-move generators may omit kings.
-        return false;
+        return None;
     }
-    Squares::new(sources).any(|from| {
-        let mv =
-            ChessMove::new(from, target, MoveType::EnPassant).with_piece_moving(PieceType::Pawn);
-        leaves_king_safe(board, side, mv)
-    })
+    Squares::new(sources)
+        .any(|from| {
+            let mv = ChessMove::new(from, target, MoveType::EnPassant)
+                .with_piece_moving(PieceType::Pawn);
+            leaves_king_safe(board, side, mv)
+        })
+        .then_some(target)
 }
 
 #[cfg(test)]

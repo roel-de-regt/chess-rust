@@ -2,7 +2,6 @@
 use crate::board::Board;
 use crate::castling_rights::CastlingRights;
 use crate::move_generator::is_square_attacked;
-use crate::move_generator::legal_en_passant_target;
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
@@ -49,7 +48,7 @@ pub fn format_board(board: &Board) -> String {
 
 /// Matches the C# engine by including only legally capturable en passant targets.
 pub fn format(position: &Position) -> String {
-    format_with_target(position, legal_en_passant_target(position))
+    format_with_target(position, position.legal_en_passant_target())
 }
 
 /// Preserves the raw en passant target after a double push, even without a capturer.
@@ -242,7 +241,7 @@ mod tests {
     #[test]
     fn full_positions_round_trip_all_fields() {
         for text in [
-            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            Position::INITIAL_FEN,
             "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 98 125",
             "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
             "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 2",

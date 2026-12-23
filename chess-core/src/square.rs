@@ -19,6 +19,15 @@ impl Square {
         Self(mask.trailing_zeros() as u8)
     }
 
+    /// The a1 square is dark.
+    pub const fn is_dark(self) -> bool {
+        (self.file() + self.rank()) & 1 == 0
+    }
+
+    pub const fn is_light(self) -> bool {
+        !self.is_dark()
+    }
+
     /// Moves by signed file and rank offsets, returning None off the board.
     pub const fn offset(self, dx: i8, dy: i8) -> Option<Self> {
         let file = self.file() as i16 + dx as i16;
@@ -63,6 +72,16 @@ impl fmt::Display for Square {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn square_colors_alternate_across_files_and_ranks() {
+        let dark = 0xaa55_aa55_aa55_aa55u64;
+        for index in 0..64 {
+            let square = Square::new(index);
+            assert_eq!(square.is_dark(), square.mask() & dark != 0);
+            assert_eq!(square.is_light(), square.mask() & dark == 0);
+        }
+    }
 
     #[test]
     fn offsets_stay_on_the_board_without_wrapping() {

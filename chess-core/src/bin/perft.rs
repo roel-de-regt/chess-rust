@@ -1,9 +1,8 @@
 use chess_core::{perft::perft, position::Position};
 use std::{env, process::ExitCode, time::Instant};
 
-const INITIAL: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const SUITE: &[(&str, &str, &[u64])] = &[
-    ("Initial", INITIAL, &[20, 400, 8902, 197281]),
+    ("Initial", Position::INITIAL_FEN, &[20, 400, 8902, 197281]),
     (
         "Kiwipete",
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -37,7 +36,7 @@ fn run(args: &[String]) -> Result<ExitCode, &'static str> {
             return Err(USAGE);
         }
         let depth = args[0].parse().map_err(|_| USAGE)?;
-        let fen = args.get(1).map_or(INITIAL, String::as_str);
+        let fen = args.get(1).map_or(Position::INITIAL_FEN, String::as_str);
         measure(&fen.parse()?, depth)?;
         return Ok(ExitCode::SUCCESS);
     }

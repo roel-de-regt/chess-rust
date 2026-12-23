@@ -19,12 +19,11 @@ fn position(placement: &str, side: Side, rights: CastlingRights, ep: Option<Squa
     )
 }
 
-const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R";
 
 #[test]
 fn starting_position_perft() {
-    let p = position(START, White, CastlingRights::ALL, None);
+    let p = Position::initial();
     for (depth, expected) in [(1, 20), (2, 400), (3, 8902), (4, 197281)] {
         assert_eq!(perft(&p, depth).unwrap(), expected);
     }

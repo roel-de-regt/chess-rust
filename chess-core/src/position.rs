@@ -1,10 +1,22 @@
 use crate::board::Board;
 use crate::castling_rights::CastlingRights;
 use crate::chess_move::ChessMove;
+use crate::move_generator::{self, MoveFilter};
+use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::side::Side;
 use crate::square::Square;
 use crate::zobrist_hash;
+use std::sync::LazyLock;
+
+/// Status of the side to move, independent of history and draw claims.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PositionState {
+    Normal,
+    InCheck,
+    Checkmate,
+    Stalemate,
+}
 
 /// Structural equality includes both clocks and the en passant target.
 /// Repetition detection requires a separate comparison.
@@ -19,7 +31,23 @@ pub struct Position {
     full_move_number: u16,
 }
 
+impl Default for Position {
+    fn default() -> Self {
+        Self::initial()
+    }
+}
+
 impl Position {
+    pub const INITIAL_FEN: &'static str =
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    /// Returns an independent copy of the standard chess starting position.
+    pub fn initial() -> Self {
+        static INITIAL: LazyLock<Position> =
+            LazyLock::new(|| Position::INITIAL_FEN.parse().expect("invalid initial FEN"));
+        INITIAL.clone()
+    }
+
     pub fn new(
         board: Board,
         side_to_move: Side,
@@ -52,6 +80,25 @@ impl Position {
         &self.board
     }
 
+    pub const fn piece_at(&self, square: Square) -> Option<Piece> {
+        self.board.piece_at(square)
+    }
+
+    pub fn pieces(&self) -> impl Iterator<Item = (Square, Piece)> + '_ {
+        self.board.pieces()
+    }
+
+    /// Resolves a move for this position, trusting moving-piece metadata when present.
+    pub const fn moving_piece(&self, mv: ChessMove) -> Option<Piece> {
+        if mv.is_none() {
+            return None;
+        }
+        match mv.piece_moving() {
+            Some(kind) => Some(Piece::new(self.side_to_move, kind)),
+            None => self.piece_at(mv.from()),
+        }
+    }
+
     pub const fn side_to_move(&self) -> Side {
         self.side_to_move
     }
@@ -60,8 +107,19 @@ impl Position {
         self.castling_rights
     }
 
+    /// Raw target from FEN or a double pawn push, even without a capturer.
     pub const fn en_passant_target(&self) -> Option<Square> {
         self.en_passant_target
+    }
+
+    /// Requires a potential capturer and victim, ignoring king safety.
+    pub fn pseudo_legal_en_passant_target(&self) -> Option<Square> {
+        move_generator::en_passant_candidates(self).map(|(target, _)| target)
+    }
+
+    /// Requires at least one en passant capture that leaves the king safe.
+    pub fn legal_en_passant_target(&self) -> Option<Square> {
+        move_generator::legal_en_passant_target(self)
     }
 
     pub const fn half_move_clock(&self) -> u16 {
@@ -78,6 +136,26 @@ impl Position {
 
     pub const fn opposing_king_square(&self) -> Square {
         self.board.king_square(self.side_to_move.opposite())
+    }
+
+    pub fn is_in_check(&self) -> bool {
+        move_generator::is_square_attacked(&self.board, self.king_square(), !self.side_to_move)
+    }
+
+    pub fn has_legal_moves(&self) -> bool {
+        move_generator::legal_moves(self, u64::MAX, u64::MAX, MoveFilter::All)
+            .next()
+            .is_some()
+    }
+
+    /// Evaluates a playable position on demand. Requires exactly one king per side.
+    pub fn state(&self) -> PositionState {
+        match (self.is_in_check(), self.has_legal_moves()) {
+            (false, true) => PositionState::Normal,
+            (true, true) => PositionState::InCheck,
+            (true, false) => PositionState::Checkmate,
+            (false, false) => PositionState::Stalemate,
+        }
     }
 
     /// Applies a move assumed to be legal, returning the new position and enriched move.
@@ -171,6 +249,80 @@ mod tests {
 
     fn movement(from: u8, to: u8, kind: MoveType) -> ChessMove {
         ChessMove::new(Square::new(from), Square::new(to), kind)
+    }
+
+    #[test]
+    fn default_is_an_independent_starting_position() {
+        let p = Position::default();
+        assert_eq!(p, Position::initial());
+        assert_eq!(crate::notation::fen::format(&p), Position::INITIAL_FEN);
+        assert_eq!(p.pieces().count(), 32);
+        for (square, piece) in p.pieces() {
+            assert_eq!(p.piece_at(square), Some(piece));
+        }
+        let (next, _) = p.make_move(movement(12, 28, MoveType::DoublePush));
+        assert_eq!(next.piece_at(Square::new(12)), None);
+        assert_eq!(
+            Position::initial().piece_at(Square::new(12)),
+            Some(WhitePawn)
+        );
+    }
+
+    #[test]
+    fn state_distinguishes_check_mate_and_stalemate() {
+        use PositionState::*;
+        assert_eq!(Position::initial().state(), Normal);
+        for (fen, expected, check, moves) in [
+            ("4k3/8/8/8/8/8/8/K3R3 b - - 0 1", InCheck, true, true),
+            ("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", Checkmate, true, false),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", Stalemate, false, false),
+            ("4k3/8/8/8/8/8/8/4K3 w - - 100 90", Normal, false, true),
+        ] {
+            let p: Position = fen.parse().unwrap();
+            assert_eq!(p.state(), expected);
+            assert_eq!(p.is_in_check(), check);
+            assert_eq!(p.has_legal_moves(), moves);
+        }
+    }
+
+    #[test]
+    fn resolves_moving_piece_from_metadata_or_source() {
+        let p = Position::initial();
+        let mv = movement(6, 21, MoveType::Quiet);
+        let (next, played) = p.make_move(mv);
+        assert_eq!(p.moving_piece(played), Some(WhiteKnight));
+        assert_eq!(
+            p.moving_piece(ChessMove::from_compact(played.compact()).unwrap()),
+            Some(WhiteKnight)
+        );
+        assert_eq!(
+            next.moving_piece(movement(62, 45, MoveType::Quiet)),
+            Some(BlackKnight)
+        );
+        assert_eq!(next.moving_piece(mv), None);
+        assert_eq!(p.moving_piece(ChessMove::NONE), None);
+    }
+
+    #[test]
+    fn en_passant_distinguishes_raw_geometric_and_legal_targets() {
+        let d6 = Square::new(43);
+        for (fen, pseudo, legal) in [
+            ("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2", false, false),
+            ("k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", true, false),
+            ("k3r3/8/8/2PpP3/8/8/8/4K3 w - d6 0 2", true, true),
+        ] {
+            let p: Position = fen.parse().unwrap();
+            assert_eq!(p.en_passant_target(), Some(d6));
+            assert_eq!(p.pseudo_legal_en_passant_target(), pseudo.then_some(d6));
+            assert_eq!(p.legal_en_passant_target(), legal.then_some(d6));
+        }
+        let p: Position = "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 2".parse().unwrap();
+        assert_eq!(p.pseudo_legal_en_passant_target(), Some(Square::new(19)));
+        assert_eq!(p.legal_en_passant_target(), Some(Square::new(19)));
+        let (next, _) = p.make_move(movement(28, 19, MoveType::EnPassant));
+        assert_eq!(next.en_passant_target(), None);
+        assert_eq!(next.pseudo_legal_en_passant_target(), None);
+        assert_eq!(next.legal_en_passant_target(), None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use crate::piece::Piece;
 use crate::side::Side;
 use crate::square::Square;
+use crate::squares::Squares;
 use crate::chess_move::ChessMove;
 use crate::piece_type::PieceType;
 
@@ -11,6 +12,12 @@ pub struct Board {
 }
 
 impl Board {
+    /// Iterates over occupied squares in piece-index order, then square order.
+    pub fn pieces(&self) -> impl Iterator<Item = (Square, Piece)> + '_ {
+        Piece::ALL.into_iter().flat_map(move |piece| {
+            Squares::new(self.piece_mask(piece)).map(move |square| (square, piece))
+        })
+    }
 
     pub const fn piece_mask(&self, piece: Piece) -> u64 {
         self.bitboards[piece.index()]
@@ -213,6 +220,18 @@ mod tests {
 
     fn movement(from: u8, to: u8, kind: MoveType) -> ChessMove {
         ChessMove::new(Square::new(from), Square::new(to), kind)
+    }
+
+    #[test]
+    fn pieces_visits_each_occupied_square_once() {
+        assert_eq!(Board::default().pieces().next(), None);
+        let board = position(&[(63, BlackRook), (15, WhitePawn), (0, WhiteRook), (8, WhitePawn)]);
+        assert!(board.pieces().eq([
+            (Square::new(8), WhitePawn),
+            (Square::new(15), WhitePawn),
+            (Square::new(0), WhiteRook),
+            (Square::new(63), BlackRook),
+        ]));
     }
 
     #[test]

@@ -11,6 +11,18 @@ impl Squares {
         Self::new(!0)
     }
 
+    /// Zero-based rank, from file a to h.
+    pub const fn rank(rank: u8) -> Self {
+        assert!(rank < 8);
+        Self::new(0xff << (rank * 8))
+    }
+
+    /// Zero-based file, from rank 1 to 8.
+    pub const fn file(file: u8) -> Self {
+        assert!(file < 8);
+        Self::new(0x0101_0101_0101_0101 << file)
+    }
+
     pub const fn new(mask: u64) -> Self {
         Self { mask }
     }
@@ -40,6 +52,30 @@ impl std::iter::FusedIterator for Squares {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ranks_and_files_visit_eight_squares_in_order() {
+        for index in 0..8 {
+            assert!(
+                Squares::rank(index).eq((0..8).map(|file| Square::from_coordinates(file, index)))
+            );
+            assert!(
+                Squares::file(index).eq((0..8).map(|rank| Square::from_coordinates(index, rank)))
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_rank_outside_the_board() {
+        let _ = Squares::rank(8);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_file_outside_the_board() {
+        let _ = Squares::file(8);
+    }
 
     #[test]
     fn empty_and_single_bit_masks() {
