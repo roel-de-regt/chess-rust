@@ -1,14 +1,86 @@
+//! Forsyth–Edwards Notation for standard chess.
 use crate::board::Board;
 use crate::castling_rights::CastlingRights;
 use crate::move_generator::is_square_attacked;
+use crate::move_generator::legal_en_passant_target;
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
 use crate::side::Side::{Black, White};
 use crate::square::Square;
+use std::fmt::Write;
 use std::str::FromStr;
 
-pub(crate) fn placement(text: &str) -> Result<Board, &'static str> {
+/// Parses a six-field FEN, preserving the supplied en passant target.
+pub fn parse(text: &str) -> Result<Position, &'static str> {
+    text.parse()
+}
+
+/// Formats the piece placement field from rank eight to rank one.
+pub fn format_board(board: &Board) -> String {
+    let mut text = String::with_capacity(71);
+    for rank in (0..8).rev() {
+        let mut empty = 0;
+        for file in 0..8 {
+            let Some(piece) = board.piece_at(Square::from_coordinates(file, rank)) else {
+                empty += 1;
+                continue;
+            };
+            if empty != 0 {
+                text.push(char::from(b'0' + empty));
+                empty = 0;
+            }
+            let symbol = super::symbol(piece.piece_type());
+            text.push(if piece.side() == White {
+                symbol
+            } else {
+                symbol.to_ascii_lowercase()
+            });
+        }
+        if empty != 0 {
+            text.push(char::from(b'0' + empty));
+        }
+        if rank != 0 {
+            text.push('/');
+        }
+    }
+    text
+}
+
+/// Matches the C# engine by including only legally capturable en passant targets.
+pub fn format(position: &Position) -> String {
+    format_with_target(position, legal_en_passant_target(position))
+}
+
+/// Preserves the raw en passant target after a double push, even without a capturer.
+pub fn format_raw(position: &Position) -> String {
+    format_with_target(position, position.en_passant_target())
+}
+
+fn format_with_target(position: &Position, target: Option<Square>) -> String {
+    let mut text = format_board(position.board());
+    let turn = if position.side_to_move() == White {
+        'w'
+    } else {
+        'b'
+    };
+    write!(text, " {turn} {} ", position.castling_rights()).unwrap();
+    match target {
+        Some(square) => write!(text, "{square}").unwrap(),
+        None => text.push('-'),
+    }
+    write!(
+        text,
+        " {} {}",
+        position.half_move_clock(),
+        position.full_move_number()
+    )
+    .unwrap();
+    text
+}
+
+/// Parses the piece placement field alone, allowing partial boards.
+pub fn parse_board(text: &str) -> Result<Board, &'static str> {
     let mut board = Board::default();
     let mut rows = text.split('/');
     for rank in (0..8).rev() {
@@ -59,7 +131,7 @@ impl FromStr for Position {
         let [pieces, turn, castles, target, half, full] = fields.as_slice() else {
             return Err("expected six FEN fields");
         };
-        let board = placement(pieces)?;
+        let board = parse_board(pieces)?;
         let side = match *turn {
             "w" => White,
             "b" => Black,
@@ -157,6 +229,40 @@ mod tests {
             "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1",
         ] {
             assert!(fen.parse::<Position>().is_err(), "{fen}");
+        }
+    }
+
+    #[test]
+    fn board_placement_round_trips_without_kings() {
+        for text in ["8/8/8/8/8/8/8/8", "8/1p6/8/8/8/8/6P1/8"] {
+            assert_eq!(format_board(&parse_board(text).unwrap()), text);
+        }
+    }
+
+    #[test]
+    fn full_positions_round_trip_all_fields() {
+        for text in [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 98 125",
+            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+            "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 2",
+        ] {
+            let p = parse(text).unwrap();
+            assert_eq!(format(&p), text);
+            assert_eq!(parse(&format_raw(&p)).unwrap(), p);
+        }
+    }
+
+    #[test]
+    fn raw_format_preserves_uncapturable_and_pinned_en_passant_targets() {
+        for text in [
+            "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2",
+            "k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+        ] {
+            let p = parse(text).unwrap();
+            assert_eq!(format_raw(&p), text);
+            assert_eq!(format(&p), text.replace(" d6 ", " - "));
+            assert_eq!(parse(&format(&p)).unwrap().hash(), p.hash());
         }
     }
 }

@@ -10,7 +10,7 @@ const ALL: u64 = u64::MAX;
 // Read just the piece placement field of a test position, starting on rank eight.
 fn position(placement: &str, side: Side, rights: CastlingRights, ep: Option<Square>) -> Position {
     Position::new(
-        crate::fen::placement(placement).unwrap(),
+        crate::notation::fen::parse_board(placement).unwrap(),
         side,
         rights,
         ep,

@@ -28,8 +28,12 @@ impl MoveFilter {
 }
 
 use crate::chess_move::ChessMove;
+use crate::move_type::MoveType;
+use crate::piece::Piece;
+use crate::piece_type::PieceType;
 use crate::position::Position;
 use crate::square::Square;
+use crate::squares::Squares;
 
 pub use crate::generators::king::{
     attacks as king_attacks, is_attacked_by_king, pseudo_moves as pseudo_king_moves,
@@ -88,6 +92,39 @@ pub(crate) fn leaves_king_safe(board: &Board, side: Side, mv: ChessMove) -> bool
     let mut next = board.clone();
     let _ = next.apply_move(mv, side);
     !is_square_attacked(&next, next.king_square(side), !side)
+}
+
+/// The en passant target only when at least one capture leaves the king safe.
+pub fn legal_en_passant_target(position: &Position) -> Option<Square> {
+    position
+        .en_passant_target()
+        .filter(|&target| can_capture_en_passant(position, target))
+}
+
+fn can_capture_en_passant(position: &Position, target: Square) -> bool {
+    let board = position.board();
+    let side = position.side_to_move();
+    let (rank, step) = if side == Side::White { (5, -1) } else { (2, 1) };
+    let pawns = board.piece_mask(Piece::new(side, PieceType::Pawn));
+    let sources = pawn_attacks(target.mask(), !side) & pawns;
+    if sources == 0
+        || target.rank() != rank
+        || board.is_occupied(target)
+        || board.piece_at(target.offset(0, step).unwrap())
+            != Some(Piece::new(!side, PieceType::Pawn))
+    {
+        return false;
+    }
+    let kings = board.piece_mask(Piece::new(side, PieceType::King));
+    if !kings.is_power_of_two() {
+        // Partial boards used by the pseudo-move generators may omit kings.
+        return false;
+    }
+    Squares::new(sources).any(|from| {
+        let mv =
+            ChessMove::new(from, target, MoveType::EnPassant).with_piece_moving(PieceType::Pawn);
+        leaves_king_safe(board, side, mv)
+    })
 }
 
 #[cfg(test)]

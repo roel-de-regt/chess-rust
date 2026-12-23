@@ -1,7 +1,6 @@
 //! Deterministic position keys compatible with the C# engine.
 use crate::chess_move::ChessMove;
-use crate::move_generator::{leaves_king_safe, pawn_attacks};
-use crate::move_type::MoveType;
+use crate::move_generator::legal_en_passant_target;
 use crate::piece::Piece;
 use crate::piece_type::PieceType;
 use crate::position::Position;
@@ -86,38 +85,10 @@ pub fn incremental_hash(old: &Position, mv: ChessMove, new: &Position) -> u64 {
 
 fn state_key(position: &Position) -> u64 {
     let rights = ZOBRIST_KEYS.castling[position.castling_rights().index()];
-    if let Some(target) = position.en_passant_target()
-        && can_capture_en_passant(position, target)
-    {
+    if let Some(target) = legal_en_passant_target(position) {
         return rights ^ ZOBRIST_KEYS.en_passant[target.file() as usize];
     }
     rights
-}
-
-fn can_capture_en_passant(position: &Position, target: Square) -> bool {
-    let board = position.board();
-    let side = position.side_to_move();
-    let (rank, step) = if side == Side::White { (5, -1) } else { (2, 1) };
-    let pawns = board.piece_mask(Piece::new(side, PieceType::Pawn));
-    let sources = pawn_attacks(target.mask(), !side) & pawns;
-    if sources == 0
-        || target.rank() != rank
-        || board.is_occupied(target)
-        || board.piece_at(target.offset(0, step).unwrap())
-            != Some(Piece::new(!side, PieceType::Pawn))
-    {
-        return false;
-    }
-    let kings = board.piece_mask(Piece::new(side, PieceType::King));
-    if !kings.is_power_of_two() {
-        // Partial boards used by the pseudo-move generators may omit kings.
-        return false;
-    }
-    Squares::new(sources).any(|from| {
-        let mv =
-            ChessMove::new(from, target, MoveType::EnPassant).with_piece_moving(PieceType::Pawn);
-        leaves_king_safe(board, side, mv)
-    })
 }
 
 impl ZobristKeys {

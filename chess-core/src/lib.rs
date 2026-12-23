@@ -11,6 +11,6 @@ mod generators;
 pub mod move_generator;
 pub mod squares;
 
-mod fen;
+pub mod notation;
 pub mod perft;
 pub mod zobrist_hash;
