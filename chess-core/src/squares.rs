@@ -7,6 +7,10 @@ pub struct Squares {
 }
 
 impl Squares {
+    pub const fn all() -> Self {
+        Self::new(!0)
+    }
+
     pub const fn new(mask: u64) -> Self {
         Self { mask }
     }

@@ -1,8 +1,10 @@
 pub(crate) mod king;
 pub(crate) mod knight;
 mod leaper;
+mod magic_bitboards;
 pub(crate) mod pawn;
 pub(crate) mod sliding;
+mod sliding_attack_reference;
 
 use crate::chess_move::ChessMove;
 use crate::move_generator::MoveFilter;
