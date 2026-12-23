@@ -279,8 +279,8 @@ mod tests {
             for from in 0..64 {
                 for to in 0..64 {
                     let mv = ChessMove::new(Square::new(from), Square::new(to), move_type);
-                    assert_eq!(mv.from().index(), from);
-                    assert_eq!(mv.to().index(), to);
+                    assert_eq!(mv.from().index(), usize::from(from));
+                    assert_eq!(mv.to().index(), usize::from(to));
                     assert_eq!(mv.move_type(), move_type);
                     assert_eq!(mv.is_none(), from == 0 && to == 0 && code == 0);
                 }

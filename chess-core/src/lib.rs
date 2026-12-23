@@ -13,3 +13,4 @@ pub mod squares;
 
 mod fen;
 pub mod perft;
+pub mod zobrist_hash;

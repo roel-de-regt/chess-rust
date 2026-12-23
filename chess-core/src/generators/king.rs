@@ -21,7 +21,7 @@ const ATTACKS: [u64; 64] = generate_leaper_attacks(&[
 ]);
 
 pub const fn attacks(square: Square) -> u64 {
-    ATTACKS[square.index() as usize]
+    ATTACKS[square.index()]
 }
 
 pub const fn is_attacked_by_king(board: &Board, square: Square, side: Side) -> bool {

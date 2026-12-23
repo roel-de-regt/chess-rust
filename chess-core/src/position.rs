@@ -4,11 +4,13 @@ use crate::chess_move::ChessMove;
 use crate::piece_type::PieceType;
 use crate::side::Side;
 use crate::square::Square;
+use crate::zobrist_hash;
 
 /// Structural equality includes both clocks and the en passant target.
 /// Repetition detection requires a separate comparison.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Position {
+    hash: u64,
     board: Board,
     side_to_move: Side,
     castling_rights: CastlingRights,
@@ -28,14 +30,22 @@ impl Position {
     ) -> Self {
         assert!(full_move_number >= 1);
 
-        Self {
+        let mut position = Self {
+            hash: 0,
             board,
             side_to_move,
             castling_rights,
             en_passant_target,
             half_move_clock,
             full_move_number,
-        }
+        };
+        position.hash = zobrist_hash::hash(&position);
+        position
+    }
+
+    /// Cached Zobrist key. Move counters are excluded.
+    pub const fn hash(&self) -> u64 {
+        self.hash
     }
 
     pub const fn board(&self) -> &Board {
@@ -109,7 +119,8 @@ impl Position {
             .full_move_number
             .saturating_add(u16::from(self.side_to_move == Side::Black));
 
-        let next = Self {
+        let mut next = Self {
+            hash: 0,
             board,
             side_to_move: self.side_to_move.opposite(),
             castling_rights: self.updated_castling_rights(mv),
@@ -118,6 +129,7 @@ impl Position {
             full_move_number,
         };
 
+        next.hash = zobrist_hash::incremental_hash(self, mv, &next);
         (next, mv)
     }
 
@@ -136,8 +148,8 @@ impl Position {
         };
 
         self.castling_rights
-            .without(REVOKED[mv.from().index() as usize])
-            .without(REVOKED[mv.to().index() as usize])
+            .without(REVOKED[mv.from().index()])
+            .without(REVOKED[mv.to().index()])
     }
 }
 

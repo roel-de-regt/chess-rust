@@ -35,8 +35,8 @@ impl Square {
         Self(self.0 ^ 0b111_000)
     }
 
-    pub const fn index(self) -> u8 {
-        self.0
+    pub const fn index(self) -> usize {
+        self.0 as usize
     }
     pub const fn file(self) -> u8 {
         self.0 & 7
@@ -123,7 +123,7 @@ mod tests {
             let rank = index / 8;
             let mask = 1u64 << index;
 
-            assert_eq!(square.index(), index);
+            assert_eq!(square.index(), usize::from(index));
             assert_eq!(square.file(), file);
             assert_eq!(square.rank(), rank);
             assert_eq!(square.mask(), mask);

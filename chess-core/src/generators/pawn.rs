@@ -77,7 +77,7 @@ pub fn pseudo_moves(
         .filter(|&(enabled, _, _, _)| enabled)
         .flat_map(move |(_, sources, offset, kind)| {
             Squares::new(sources).flat_map(move |source| {
-                let target = Square::new(source.index() + offset);
+                let target = Square::new(source.index() as u8 + offset);
                 let promotion = target.rank() == 7;
                 let (from, to) = if side == Side::Black {
                     (source.flip_vertical(), target.flip_vertical())

@@ -109,7 +109,7 @@ impl<const N: usize> MagicTable<N> {
     }
 
     fn lookup(&self, square: Square, occupancy: u64) -> u64 {
-        let magic = &self.magics[square.index() as usize];
+        let magic = &self.magics[square.index()];
         self.table[magic.index(occupancy)]
     }
 }

@@ -21,7 +21,7 @@ const KNIGHT_ATTACKS: [u64; 64] = generate_leaper_attacks(&[
 
 /// Knight destinations on an empty board.
 pub const fn attacks(square: Square) -> u64 {
-    KNIGHT_ATTACKS[square.index() as usize]
+    KNIGHT_ATTACKS[square.index()]
 }
 
 /// Includes attacks by pinned knights and attacks on friendly pieces.

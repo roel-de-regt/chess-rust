@@ -79,14 +79,15 @@ pub fn legal_moves(
         .into_iter()
         .filter(move |&phase| filter == MoveFilter::All || filter == phase)
         .flat_map(move |phase| pseudo_moves(p, from, to, phase))
-        .filter(move |&mv| {
-            let (next, _) = p.make_move(mv);
-            !is_square_attacked(
-                next.board(),
-                next.opposing_king_square(),
-                next.side_to_move(),
-            )
-        })
+        .filter(move |&mv| leaves_king_safe(p.board(), p.side_to_move(), mv))
+}
+
+// A legality probe only needs piece placement. Building a Position here would
+// also update the hash, which itself checks the legality of en passant.
+pub(crate) fn leaves_king_safe(board: &Board, side: Side, mv: ChessMove) -> bool {
+    let mut next = board.clone();
+    let _ = next.apply_move(mv, side);
+    !is_square_attacked(&next, next.king_square(side), !side)
 }
 
 #[cfg(test)]
